@@ -11,7 +11,7 @@
      أدوات صغيرة
      ========================================================== */
   const esc = v => String(v ?? "").replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`);
-  const money = n => `${n.toLocaleString("en-US")} ${CFG.currency}`;
+  const money = n => n == null ? "السعر قريباً" : `${n.toLocaleString("en-US")} ${CFG.currency}`;
   const latinDigits = v => String(v ?? "")
     .replace(/[٠-٩]/g, d => "٠١٢٣٤٥٦٧٨٩".indexOf(d))
     .replace(/[۰-۹]/g, d => "۰۱۲۳۴۵۶۷۸۹".indexOf(d));
@@ -113,8 +113,9 @@
       const id = String(row.id ?? "").trim();
       const name = String(row.name ?? "").trim();
       if (!id && !name) return; // صف فارغ
-      const price = parsePrice(row.price);
-      const problem = !id ? "بدون id" : !name ? "بدون name" : seen.has(id) ? `id مكرر (${id})` : !(price >= 0) ? "السعر غير صحيح" : "";
+      // بدون سعر = تظهر القطعة بدون إمكانية شرائها
+      const price = String(row.price ?? "").trim() ? parsePrice(row.price) : null;
+      const problem = !id ? "بدون id" : !name ? "بدون name" : seen.has(id) ? `id مكرر (${id})` : price !== null && !(price >= 0) ? "السعر غير صحيح" : "";
       if (problem) { console.warn(`[المخزون] تم تجاهل الصف ${i + 2}: ${problem}`); return; }
       seen.add(id);
       if (!isAvailable(row.available)) return;
@@ -158,6 +159,7 @@
   const byId = id => items.find(i => i.id === id);
   const inSection = s => items.filter(i => i.sections.includes(s));
   const cartItems = () => cart.map(byId).filter(Boolean);
+  const canBuy = id => byId(id) !== undefined && byId(id).price !== null;
   const pileItems = () => inSection("pile").filter(i => !cart.includes(i.id));
 
   // صور PNG و WebP نعتبرها مفرّغة الخلفية: تنعلق مباشرة على العمود وتدخل بالكومة
@@ -183,8 +185,8 @@
     const before = new Map(items.map(i => [i.id, i.name]));
     items = next;
     inventoryReady = true;
-    const gone = cart.filter(id => !byId(id));
-    if (gone.length) { cart = cart.filter(byId); store.set(CART_KEY, cart); orderId = ""; unconfirmed = false; }
+    const gone = cart.filter(id => !canBuy(id));
+    if (gone.length) { cart = cart.filter(canBuy); store.set(CART_KEY, cart); orderId = ""; unconfirmed = false; }
     renderAll();
     return gone.map(id => before.get(id) || "قطعة من سلتك");
   }
@@ -476,14 +478,14 @@
         <dl class="specs">${spec("المقاس", item.size)}${spec("الحالة", item.condition)}${spec("القسم", item.category)}</dl>
         ${item.description ? `<p class="desc">${esc(item.description)}</p>` : ""}
         <div class="actions">
-          <button class="btn" type="button" data-act="${inCart ? "cart" : "add"}">${inCart ? "موجودة بالسلة، افتح السلة" : fromPile ? "أضف للسلة" : "إضافة للسلة"}</button>
+          ${item.price === null ? `<p class="soon">تنزل للبيع أول ما نحدد سعرها.</p>` : `<button class="btn" type="button" data-act="${inCart ? "cart" : "add"}">${inCart ? "موجودة بالسلة، افتح السلة" : fromPile ? "أضف للسلة" : "إضافة للسلة"}</button>`}
           ${fromPile && more ? `<button class="btn ghost" type="button" data-act="again">جرّب قطعة أخرى</button>` : ""}
         </div>
       </div>`;
     itemDialog.dataset.id = item.id;
     if (!itemDialog.open) itemDialog.showModal();
     itemDialog.scrollTop = 0;
-    $("itemBox").querySelector("[data-act]").focus({ preventScroll: true });
+    $("itemBox").querySelector("[data-act], [data-close]").focus({ preventScroll: true });
   }
 
   $("itemBox").addEventListener("click", e => {
@@ -517,7 +519,7 @@
   }
 
   function addToCart(id) {
-    if (!byId(id) || cart.includes(id)) return;
+    if (!canBuy(id) || cart.includes(id)) return;
     cart.push(id);
     saveCart();
     const badge = $("cartCount");
