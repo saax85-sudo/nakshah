@@ -116,7 +116,8 @@ function parsePrice(value) {
     .replace(/[۰-۹]/g, d => "۰۱۲۳۴۵۶۷۸۹".indexOf(d))
     .replace(/[,،٬\s]/g, "").replace(/\.(?=\d{3}(\D|$))/g, "");
   const n = parseFloat(text.replace(/[^\d.]/g, "")) || 0;
-  return n < 1000 && /[أا]لف/.test(text) ? n * 1000 : n;
+  // 5 تعني 5 آلاف: ماكو سعر بالدينار أقل من 250
+  return n < 250 || (n < 1000 && /[أا]لف/.test(text)) ? n * 1000 : n;
 }
 
 /* نص عادي دائماً: يحفظ صفر الهاتف ويمنع تنفيذ أي معادلة يكتبها أحد بالنموذج */
